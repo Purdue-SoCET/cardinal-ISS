@@ -21,7 +21,7 @@ START:
     sw    x0, 0(x10), 2
 
     ; if (TID == 0) store 1
-    beq   p3, x3, x0, 2
+    beq   3, x3, x0, 2
 
     lli   x11, 1, 3
     sw    x11, 0(x10), 3
