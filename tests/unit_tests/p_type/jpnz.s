@@ -17,7 +17,7 @@ START:
     mul   x8, x3, x6                    ; TID * stride
     add   x9, x7, x8                    ; base + (tid*stride)
 
-    jpnz  p2, WARP_0
+    jpnz  2, WARP_0
 
 WARP_1: 
     ; 2nd warp should jump here - all active

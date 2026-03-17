@@ -20,7 +20,7 @@ START:
     ; -----------------------------
     ; jal: jump to TARGET, write link into x16
     ; -----------------------------
-    jal   x16, TARGET, 2
+    jal   x16, TARGET
 
     ; If jal is not executed (inactive threads), fall through here
     halt

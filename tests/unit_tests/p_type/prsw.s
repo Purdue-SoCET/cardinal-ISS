@@ -21,6 +21,6 @@ START:
     add   x9, x7, x8, 2             ; base + (tid*stride)
 
     ; Ideal form:  prsw p2, x9, 0
-    prsw p2, x9, 0
+    prsw 2, x9, 0
 
     halt
