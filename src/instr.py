@@ -10,12 +10,7 @@ import sys
 import math
 from pathlib import Path
 
-# Add project root to path for imports
-_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-if str(_PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(_PROJECT_ROOT))
-
-from common.custom_enums import *
+from custom_enums import *
 from reg_file import *
 from mem import *
 
