@@ -7,6 +7,8 @@ To setup the program, please run the following from the gpu/emulator directory. 
 source setup.sh
 ```
 
+Additionally, to run the testing setup, it is expected that you have already setup **Twig**, and can run "tool --asm". Install from the [gpu-ppci-compiler](https://github.com/Purdue-SoCET/gpu-ppci-compiler/tree/master) repository.
+
 ## Usage
 The emulator runs off a single compiled file repersenting the initial state of the memory. This should include all instructions and needed initial data for testing.
 

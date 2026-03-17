@@ -1,6 +1,6 @@
 START:
     ; per-thread id
-    csrr  x3, x0                        ; x3 = TID
+    csrr  x3, 0                        ; x3 = TID
 
     ; set max thread count
     lli   x5, 32                        ; MAX_THREADS = 32
@@ -10,7 +10,8 @@ START:
     lui   x7, 0x10                      ; heap base address = 0x10000000
 
     ; if (tid < MAX_THREADS) -> compute
-    blt   p2, x3, x5, pred
+    slt   x1, x3, x5                    ; x1 = (TID < MAX_THREADS)
+    bne   2, x1, x0
 
     ; -----------------------------
     ; Test 1: slti with +16
@@ -23,7 +24,7 @@ START:
     add   x10, x7, x9, 2                ; x10 = base + offset
 
     ; store y_pos
-    sw    x8, x10, 0, 2
+    sw    x8, 0(x10), 2
 
     ; -----------------------------
     ; Test 2: slti with negative imm (-8)
@@ -39,6 +40,6 @@ START:
     add   x15, x14, x9, 2               ; x15 = (base+0x100) + offset
 
     ; store y_neg
-    sw    x12, x15, 0, 2
+    sw    x12, 0(x15), 2
 
     halt

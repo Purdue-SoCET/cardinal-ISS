@@ -1,6 +1,6 @@
 START:
     ; per-thread id
-    csrr  x3, x0                        ; x3 = TID
+    csrr  x3, 0                        ; x3 = TID
 
     ; load initial values (0x01010101)
     lli   x4, 0x101                     ; change this to alter b in (y = b & TID)
@@ -15,7 +15,8 @@ START:
     lui   x7, 0x10                      ; heap base address
 
     ; if (tid < MAX_THREADS) -> compute
-    blt   p2, x3, x5, pred              ; p2 = (x3 < x5) == (TID < MAX_THREADS)
+    slt   x1, x3, x5                    ; x1 = (TID < MAX_THREADS)
+    bne   2, x1, x0              ; p2 = (x3 < x5) == (TID < MAX_THREADS)
 
     ; address = base + tid*stride
     mul   x8, x3, x6, 2             ; TID * stride
@@ -25,6 +26,6 @@ START:
     and   x10, x4, x3, 2
 
     ; store result
-    sw    x10, x9, 0, 2
+    sw    x10, 0(x9), 2
 
     halt

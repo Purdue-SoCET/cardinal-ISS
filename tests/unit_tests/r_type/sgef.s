@@ -1,6 +1,6 @@
 START:
     ; per-thread id
-    csrr  x3, x0                        ; x3 = TID (Integer)
+    csrr  x3, 0                        ; x3 = TID (Integer)
 
     ; set max thread count
     lli   x5, 32                        ; MAX_THREADS = 32
@@ -10,7 +10,8 @@ START:
     lui   x7, 0x10                      ; heap base address
 
     ; if (tid < MAX_THREADS) -> compute
-    blt   p2, x3, x5, pred              ; p2 = (TID < MAX_THREADS)
+    slt   x1, x3, x5                    ; x1 = (TID < MAX_THREADS)
+    bne   2, x1, x0              ; p2 = (TID < MAX_THREADS)
 
     ; x9 = itof(x3)
     itof x9, x3, 2                   ; x9 = (float)TID
@@ -29,6 +30,6 @@ START:
     add   x13, x7, x12, 2               ; x13 = base + offset
 
     ; store result
-    sw    x11, x13, 0, 2
+    sw    x11, 0(x13), 2
 
     halt

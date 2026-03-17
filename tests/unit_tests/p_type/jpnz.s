@@ -1,6 +1,6 @@
 START:
     ; per-thread id
-    csrr  x3, x0                        ; x3 = TID
+    csrr  x3, 0                        ; x3 = TID
 
     ; set max thread count
     lli   x5, 1                         ; MAX_THREADS = 1
@@ -10,7 +10,8 @@ START:
     lui   x7, 0x10                      ; heap base address
 
     ; if (tid < MAX_THREADS) -> compute
-    blt   p2, x3, x5, pred
+    slt   x1, x3, x5                    ; x1 = (TID < MAX_THREADS)
+    bne   2, x1, x0
 
     ; address = base + tid*stride
     mul   x8, x3, x6                    ; TID * stride
@@ -22,11 +23,11 @@ WARP_1:
     ; 2nd warp should jump here - all active
     ; All store 1
     lli x10, 2
-    sw x10, x9, 0
+    sw x10, 0(x9)
     halt
 
 WARP_0:
     ; 1st warp should jump here
     lli x10, 1
-    sw x10, x9, 0
+    sw x10, 0(x9)
     halt

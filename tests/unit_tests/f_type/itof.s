@@ -1,6 +1,6 @@
 START:
     ; per-thread id
-    csrr  x3, x0                        ; x3 = TID
+    csrr  x3, 0                        ; x3 = TID
 
     ; set max thread count
     lli   x5, 32
@@ -10,7 +10,8 @@ START:
     lui   x7, 0x10                      ; base = 0x10000000
 
     ; if (tid < MAX_THREADS) -> compute
-    blt   p2, x3, x5, pred
+    slt   x1, x3, x5                    ; x1 = (TID < MAX_THREADS)
+    bne   2, x1, x0
 
     ; addr = base + tid*stride  (reused)
     mul   x9,  x3, x6, 2
@@ -22,6 +23,6 @@ START:
     addi  x11, x3, -16, 2               ; x11 = tid - 16
     itof  x12, x11, 2                   ; x12 = float(tid - 16)
 
-    sw    x12, x10, 0, 2
+    sw    x12, 0(x10), 2
 
     halt

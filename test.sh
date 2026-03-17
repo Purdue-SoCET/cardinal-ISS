@@ -3,7 +3,7 @@
 # ==========================================
 # Configuration
 # ==========================================
-ASSEMBLER_SCRIPT="../assembler/assembler.py"
+ASSEMBLER_SCRIPT="tool"
 OPCODES="../assembler/opcodes.txt"
 TEST_ROOT="tests"
 DIFF_DIR="test_diffs"
@@ -61,7 +61,7 @@ for asm_file in $files_found; do
     # 1. Run Assembler (Run ONCE per source)
     # --------------------------------------
     # We generate the machine code once, as it doesn't change based on thread count.
-    python3 "$ASSEMBLER_SCRIPT" "$asm_file" "$RAW_ASM_OUTPUT" hex "$OPCODES" > "$TEMP_CMD_LOG" 2>&1
+    "$ASSEMBLER_SCRIPT" --asm "$asm_file" -o "$RAW_ASM_OUTPUT" --hex > "$TEMP_CMD_LOG" 2>&1
     
     if [ $? -ne 0 ]; then
         echo -e "${RED}[ASM FAIL]${NC} $base_name"

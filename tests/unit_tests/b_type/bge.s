@@ -1,10 +1,11 @@
 START:
-    csrr  x3, x0
+    csrr  x3, 0
     lli   x5, 32
     lli   x6, 4
     lui   x7, 0x10
 
-    blt   p2, x3, x5, pred
+    slt   x1, x3, x5                    ; x1 = (TID < MAX_THREADS)
+    bne   2, x1, x0
 
     mul   x9,  x3, x6, 2
     add   x10, x7, x9, 2
@@ -16,5 +17,5 @@ START:
     bge   p3, x8, x0, 2
 
     lli   x11, 1, 3
-    sw    x11, x10, 0, 3
+    sw    x11, 0(x10), 3
     halt

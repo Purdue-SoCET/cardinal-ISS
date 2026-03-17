@@ -1,6 +1,6 @@
 START:
     ; per-thread id
-    csrr  x3, x0                        ; x3 = TID
+    csrr  x3, 0                        ; x3 = TID
 
     ; set max thread count
     lli   x5, 32                        ; MAX_THREADS = 32
@@ -10,18 +10,19 @@ START:
     lui   x7, 0x10                      ; base = 0x10000000
 
     ; if (tid < MAX_THREADS) -> enable PR2
-    blt   p2, x3, x5, pred
+    slt   x1, x3, x5                    ; x1 = (TID < MAX_THREADS)
+    bne   2, x1, x0
 
     ; addr = base + tid*4
     mul   x9,  x3, x6, 2
     add   x10, x7, x9, 2
 
     ; default = 0
-    sw    x0, x10, 0, 2
+    sw    x0, 0(x10), 2
 
     ; if (TID == 0) store 1
     beq   p3, x3, x0, 2
 
     lli   x11, 1, 3
-    sw    x11, x10, 0, 3
+    sw    x11, 0(x10), 3
     halt

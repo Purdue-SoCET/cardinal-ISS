@@ -1,6 +1,6 @@
 START:
     ; per-thread id
-    csrr  x3, x0                        ; x3 = TID
+    csrr  x3, 0                        ; x3 = TID
 
     ; set max thread count
     lli   x5, 32                        ; MAX_THREADS = 32
@@ -10,7 +10,8 @@ START:
     lui   x7, 0x10                      ; heap base address
 
     ; if (tid < MAX_THREADS) -> compute
-    blt   p2, x3, x5, pred
+    slt   x1, x3, x5                    ; x1 = (TID < MAX_THREADS)
+    bne   2, x1, x0
 
     ; rs1 = 0x80000000 (negative if interpreted as signed)
     lui   x8, 0x80, 2             ; x8 = value to shift
@@ -23,6 +24,6 @@ START:
     add   x12, x7, x11, 2               ; x12 = base + offset
 
     ; store result
-    sw    x10, x12, 0, 2
+    sw    x10, 0(x12), 2
 
     halt

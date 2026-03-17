@@ -1,6 +1,6 @@
 START:
     ; per-thread id
-    csrr   x3, x0                       ; x3 = TID
+    csrr  x3, 0                       ; x3 = TID
 
     ; set max thread count
     lli    x5, 32                       ; MAX_THREADS = 32
@@ -10,7 +10,8 @@ START:
     lui    x7, 0x10                     ; base = 0x10000000
 
     ; if (tid < MAX_THREADS) -> enable PR2
-    blt    p2, x3, x5, pred
+    slt   x1, x3, x5                    ; x1 = (TID < MAX_THREADS)
+    bne   2, x1, x0
 
     ; addr = base + tid*stride
     mul    x9,  x3, x6, 2
@@ -21,12 +22,12 @@ START:
     ; rd = PC + (imm << 12)
     ; -----------------------------
     auipc  x8,  0x1, 2                  ; x8 = PC_A () + 0x1000
-    sw     x8,  x10, 0, 2               ; store auipc_A
+    sw     x8, 0(x10), 2               ; store auipc_A
 
     ; -----------------------------
     ; Test 2: auipc at point B (later PC)
     ; -----------------------------
     auipc  x11, 0x1, 2                  ; x11 = PC_B + 0x1000
-    sw     x11,  x10, 4, 2               ; store auipc_A
+    sw     x11, 4(x10), 2               ; store auipc_A
 
     halt
