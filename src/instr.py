@@ -30,12 +30,45 @@ class Instr(ABC):
 
         # Non-predicated instructions
         if self.op in {H_Op.HALT, I_Op_2.JALR, P_Op.JPNZ, J_Op.JAL}:
-            return True  
+            return True
+        
+        is_predicated = state.pfile.read_thread(self.pred, local_thread_id)
+        if not is_predicated:
+            self.trace_predicated_skip(csr, state)
+            
+        return is_predicated
 
-        return state.pfile.read_thread(self.pred, local_thread_id)
+    @staticmethod
+    def _format_reg_value(reg: Bits, value: Bits) -> str:
+        return f"r{reg.uint}=0x{value.uint:08x} ({value.int})"
 
+    def trace_predicated_skip(self, csr: CsrRegFile, state: State) -> None:
+        details = [
+            f"pred=p{self.pred.uint}={int(state.pfile.read_thread(self.pred, csr.get_thread_id()))}"
+        ]
 
-    def check_overflow(self, result: Union[int, float], global_thread_id: int) -> None:
+        rd = getattr(self, "rd", None)
+        if rd is not None:
+            details.append(
+                f"rd={self._format_reg_value(rd, state.rfile.read(rd))}"
+            )
+
+        for reg_name in ("rs1", "rs2"):
+            reg = getattr(self, reg_name, None)
+            if reg is not None:
+                details.append(
+                    f"{reg_name}={self._format_reg_value(reg, state.rfile.read(reg))}"
+                )
+
+        imm = getattr(self, "imm", None)
+        if imm is not None:
+            details.append(f"imm={imm.int}")
+
+        print(f"\tSkipped {self.op} due to predication: " + ", ".join(details))
+
+    def check_overflow(
+        self, result: Union[int, float], global_thread_id: int
+    ) -> None:
         # TODO: Create a better overflow check system
         match self.op:
             case R_Op_0.ADD:
@@ -69,20 +102,19 @@ class Instr(ABC):
             #     logger.warning(f"Unknown overflow in operation {self.op} from thread ID {global_thread_id}")
     
     @staticmethod
-    def decode(instruction: Bits, pc: Bits) -> 'Instr':
+    def decode(instruction: Bits, pc: Bits) -> "Instr":
         # TODO: Investigate the indexing and how the hell it works
         opcode = Bits(bin=instruction.bin[25:29], length=4) # bits 31:27
         funct3 = Bits(bin=instruction.bin[29:32], length=3) # bits 26:24
-        rs2  = Bits(bin=instruction.bin[7:13], length=6) #24:19
-        rs1  = Bits(bin=instruction.bin[13:19], length=6) #18:13
-        rd   = Bits(bin=instruction.bin[19:25], length=6) #12:7
-        imm  = Bits(bin=instruction.bin[7:13], length=6)    #default (I-Type). Make sure to shift for B-type
-        pred = Bits(bin=instruction.bin[2:7], length=5) # TODO: Look at better way to do this
+        rs2    = Bits(bin=instruction.bin[7:13], length=6)  # bits 24:19
+        rs1    = Bits(bin=instruction.bin[13:19], length=6) # bits 18:13
+        rd     = Bits(bin=instruction.bin[19:25], length=6) # bits 12:7
+        imm    = Bits(bin=instruction.bin[7:13], length=6)  # default (I-Type). Make sure to shift for B-type
+        pred   = Bits(bin=instruction.bin[2:7], length=5)
 
-        # TODO: Handle floating point branches - B_TYPE_1
         type = Instr_Type(opcode)
         print("- " + type.name + " -")
-        match type: #things passed into here: instruction (line) itself and PC
+        match type:
             case Instr_Type.R_TYPE_0:
                 op = R_Op_0(funct3)
                 print(f"\tfunct={op}, rs1={rs1.int}, rs2={rs2.int}, rd={rd.uint}")  
@@ -96,7 +128,7 @@ class Instr(ABC):
                     op = R_Op_2(funct3)
                     print(f"\tfunct={op}, rs1={rs1.int}, rs2={rs2.int}, rd={rd.uint}")  
                     ret_instr = R_Instr_2(op=op, rs1=rs1, rs2=rs2, rd=rd)
-                except: # B_TYPE_1
+                except:  # B_TYPE_1
                     op = B_Op_1(funct3)
                     ret_instr = B_Instr_1(op=op, rs1=rs1, rs2=rs2, preddest=rd) #reads preddest in the normal rd spot
                     print(f"\tfunct={op}")
@@ -123,28 +155,41 @@ class Instr(ABC):
                 print(f"\tfunct={op}")
             case Instr_Type.U_TYPE:
                 op = U_Op(funct3)
-                imm = imm + rs1 #concatenate
+                imm = imm + rs1  # concatenate
                 print(f"\tfunct={op},imm={imm.int}, rd={rd.uint}")
                 ret_instr = U_Instr(op=op, imm=imm, rd=rd, pc=pc)
             case Instr_Type.J_TYPE:
                 op = J_Op(funct3)
-                imm = pred + rs2 + rs1 #rs1 + rs2 + pred #concatenate
+                imm = pred + rs2 + rs1  # rs1 + rs2 + pred #concatenate
+                print(f"\tfunct={op}, rd={rd.uint}, imm={imm.int}")
                 ret_instr = J_Instr(op=op, rd=rd, imm=imm, pc=pc)
             case Instr_Type.C_TYPE:
                 op = C_Op(funct3)
-                rs1 = rs1[0:5]
-                print(f"ctype, funct={op}, rs1={rs1.uint}, rd={rd.uint}")
-                ret_instr = C_Instr(op=op, csr1=rs1, rd=rd) # TODO: Check up on werid csrr in teal card
+                # CSR uses 6 bits [18:13]
+                print(f"ctype, funct={op}, csr={rs1.uint}, rd={rd.uint}")
+                ret_instr = C_Instr(op=op, csr1=rs1, rd=rd)
             case Instr_Type.F_TYPE:
                 op = F_Op(funct3)
-                print(f"ftype, funct={op},imm={imm.int}")
+                print(f"ftype, funct={op}, rd={rd.uint}, rs1={rs1.uint}")
                 ret_instr = F_Instr(op=op, rs1=rs1, rd=rd)
             case Instr_Type.P_TYPE:
                 op = P_Op(funct3)
-                print(f"ptype, funct={op}, prd={rd}, rs2={rs2}, imm={rs1}")
-                ret_instr = P_Instr(op, prd=rd, rs2=rs2, imm=rs1, pc=pc)
+                # JPNZ: imm is 12-bit signed from bits [24:13], multiplied by 2 for byte offset
+                if op == P_Op.JPNZ:
+                    jpnz_imm = Bits(
+                        bin=instruction.bin[7:19], length=12
+                    )  # bits [24:13]
+                    print(
+                        f"ptype, funct={op}, prd={rd}, rs2={rs2}, imm={jpnz_imm.int} (jpnz 12b signed)"
+                    )
+                    ret_instr = P_Instr(
+                        op, prd=rd, rs2=rs2, imm=jpnz_imm, pc=pc
+                    )
+                else:
+                    print(f"ptype, funct={op}, prd={rd}, rs2={rs2}, imm={rs1}")
+                    ret_instr = P_Instr(op, prd=rd, rs2=rs2, imm=rs1, pc=pc)
             case Instr_Type.H_TYPE:
-                op=H_Op(funct3)
+                op = H_Op(funct3)
                 print(f"halt, funct={op}, {funct3}")
                 ret_instr = H_Instr(op=op, funct3=funct3)
             case _:
@@ -152,6 +197,7 @@ class Instr(ABC):
         
         ret_instr.pred = pred
         return ret_instr
+
 
 class R_Instr_0(Instr):
     def __init__(self, op: R_Op_0, rs1: Bits, rs2: Bits, rd: Bits) -> None:
@@ -163,7 +209,7 @@ class R_Instr_0(Instr):
     def eval(self, csr: CsrRegFile, state: State) -> Optional[int]:
         if not self.check_predication(csr, state):
             return None
-        
+
         rdat1 = state.rfile.read(self.rs1)
         rdat2 = state.rfile.read(self.rs2)
         match self.op:
@@ -180,7 +226,7 @@ class R_Instr_0(Instr):
                     result = 0
                 else:
                     result = int(rdat1.int / rdat2.int)
-            
+
             # Bitwise Logical Operators
             case R_Op_0.AND:
                 result = rdat1.int & rdat2.int
@@ -188,18 +234,19 @@ class R_Instr_0(Instr):
                 result = rdat1.int | rdat2.int
             case R_Op_0.XOR:
                 result = rdat1.int ^ rdat2.int
-            
+
             # Comparison Operations
             case R_Op_0.SLT:
                 result = 1 if rdat1.int < rdat2.int else 0
-            
+
             case _:
                 raise NotImplementedError(f"R-Type operation {self.op} not implemented yet or doesn't exist.")
 
         self.check_overflow(result, csr.get_global_thread_id())
         state.rfile.write(self.rd, Bits(int=result, length=32))
         return None
-        
+
+
 class R_Instr_1(Instr):
     def __init__(self, op: R_Op_1, rs1: Bits, rs2: Bits, rd: Bits) -> None:
         super().__init__(op)
@@ -210,10 +257,10 @@ class R_Instr_1(Instr):
     def eval(self, csr: CsrRegFile, state: State) -> Optional[int]:
         if not self.check_predication(csr, state):
             return None
-        
+
         rdat1 = state.rfile.read(self.rs1)
         rdat2 = state.rfile.read(self.rs2)
-        
+
         match self.op:
             # Comparison Operations
             case R_Op_1.SLTU:
@@ -242,7 +289,7 @@ class R_Instr_1(Instr):
                     result = Bits(float=0.0, length=32)
                 else:
                     result = Bits(float=(rdat1 / rdat2), length=32)
-            
+
             # Bit Shifting Operations
             case R_Op_1.SLL:
                 shift_amount = rdat2.uint & 0x1F  # Mask to 5 bits
@@ -259,9 +306,8 @@ class R_Instr_1(Instr):
 
         state.rfile.write(self.rd, result)
         return None
-    
 
-        
+
 class R_Instr_2(Instr):
     def __init__(self, op: R_Op_1, rs1: Bits, rs2: Bits, rd: Bits) -> None:
         super().__init__(op)
@@ -272,10 +318,10 @@ class R_Instr_2(Instr):
     def eval(self, csr: CsrRegFile, state: State) -> Optional[int]:
         if not self.check_predication(csr, state):
             return None
-        
+
         rdat1 = state.rfile.read(self.rs1)
         rdat2 = state.rfile.read(self.rs2)
-        
+
         match self.op:
             # Comparison Operations
             case R_Op_2.SLTF:
@@ -293,6 +339,7 @@ class R_Instr_2(Instr):
         state.rfile.write(self.rd, Bits(int=result, length=32))
         return None
 
+
 class I_Instr_0(Instr):
     def __init__(self, op: I_Op_0, rs1: Bits, rd: Bits, imm: Bits) -> None:
         super().__init__(op)
@@ -303,7 +350,7 @@ class I_Instr_0(Instr):
     def eval(self, csr: CsrRegFile, state: State) -> Optional[int]:
         if not self.check_predication(csr, state):
             return None
-        
+
         rdat1 = state.rfile.read(self.rs1)
         imm_val = self.imm.int  # Sign-extended immediate
 
@@ -311,23 +358,23 @@ class I_Instr_0(Instr):
             # Immediate INT Arithmetic
             case I_Op_0.ADDI:
                 result = rdat1.int + imm_val
-            
+
             # Immediate Logical Operators
             case I_Op_0.ORI:
                 result = rdat1.int | imm_val
-            
             case I_Op_0.XORI:
                 result = rdat1.int ^ imm_val
-            
+
             # Immediate Comparison
             case I_Op_0.SLTI:
                 result = 1 if rdat1.int < imm_val else 0
-            
+
             case _:
                 raise NotImplementedError(f"I-Type 0 operation {self.op} not implemented yet or doesn't exist.")
 
         state.rfile.write(self.rd, Bits(int=result, length=32))
         return None
+
 
 class I_Instr_1(Instr):
     def __init__(self, op: I_Op_1, rs1: Bits, rd: Bits, imm: Bits) -> None:
@@ -339,13 +386,13 @@ class I_Instr_1(Instr):
     def eval(self, csr: CsrRegFile, state: State) -> Optional[int]:
         if not self.check_predication(csr, state):
             return None
-        
+
         rdat1 = state.rfile.read(self.rs1)
         imm_val = self.imm.int # Using signed immediate for set less than instruction
 
         match self.op:
             case I_Op_1.SLTIU:
-                result = 1 if rdat1.uint < (imm_val& 0xFFFFFFFF) else 0
+                result = 1 if rdat1.uint < (imm_val & 0xFFFFFFFF) else 0
             case I_Op_1.SRLI:
                 shift_amount = imm_val & 0x1F  # Mask to 5 bits
                 result = rdat1.uint >> shift_amount
@@ -355,7 +402,7 @@ class I_Instr_1(Instr):
             case I_Op_1.SLLI:
                 shift_amount = imm_val & 0x1F  # Mask to 5 bits
                 result = rdat1.uint << shift_amount
-            
+
             case _:
                 raise NotImplementedError(f"I-Type 1 operation {self.op} not implemented yet or doesn't exist.")
 
@@ -363,18 +410,19 @@ class I_Instr_1(Instr):
         state.rfile.write(self.rd, Bits(uint=out, length=32))
         return None
 
+
 class I_Instr_2(Instr):
     def __init__(self, op: I_Op_2, rs1: Bits, rd: Bits, imm: Bits, pc: Bits = None) -> None:
         super().__init__(op)
         self.rs1 = rs1
         self.rd = rd
         self.imm = imm
-        self.pc = pc    # Program counter for JALR
+        self.pc = pc  # Program counter for JALR
 
     def eval(self, csr: CsrRegFile, state: State) -> Optional[int]:
         if not self.check_predication(csr, state):
             return None
-        
+
         rdat1 = state.rfile.read(self.rs1)
         imm_val = self.imm.int  # Sign-extended immediate
 
@@ -408,6 +456,7 @@ class I_Instr_2(Instr):
         state.rfile.write(self.rd, Bits(int=result, length=32))
         return None
 
+
 class F_Instr(Instr):
     def __init__(self, op: F_Op, rs1: Bits, rd: Bits) -> None:
         super().__init__(op)
@@ -417,7 +466,7 @@ class F_Instr(Instr):
     def eval(self, csr: CsrRegFile, state: State) -> Optional[int]:
         if not self.check_predication(csr, state):
             return None
-        
+
         rdat1 = state.rfile.read(self.rs1)
 
         match self.op:
@@ -429,7 +478,7 @@ class F_Instr(Instr):
                     result = 0.0
                 else:
                     result = 1.0 / math.sqrt(val)
-            
+
             # Trigonometric Operations
             case F_Op.SIN:
                 result = math.sin(rdat1.float)
@@ -443,7 +492,7 @@ class F_Instr(Instr):
             case F_Op.FTOI:
                 # Float to Integer (truncate towards zero)
                 result = int(rdat1.float)
-            
+
             case _:
                 raise NotImplementedError(f"F-Type operation {self.op} not implemented yet or doesn't exist.")
 
@@ -456,8 +505,9 @@ class F_Instr(Instr):
             state.rfile.write(self.rd, Bits(int=result, length=32))
         else:
             state.rfile.write(self.rd, Bits(float=result, length=32))
-        
+
         return None
+
 
 class S_Instr_0(Instr):
     def __init__(self, op: S_Op_0, rs1: Bits, rs2: Bits, imm: Bits) -> None:
@@ -468,29 +518,29 @@ class S_Instr_0(Instr):
 
     def eval(self, csr: CsrRegFile, state: State) -> Optional[int]:
         if not self.check_predication(csr, state):
-            print("Skipped S-Type instruction due to predication")
             return None
-        
+
         rdat1 = state.rfile.read(self.rs1)
         rdat2 = state.rfile.read(self.rs2)
         imm_val = self.imm.int  # Sign-extended immediate
-        
+
         # Calculate address
         addr = rdat1.uint + imm_val
         match self.op:
             # Memory Write Operations
-            case S_Op_0.SW: # Store Word (32 bits / 4 bytes)
+            case S_Op_0.SW:  # Store Word (32 bits / 4 bytes)
                 state.memory.write(addr, rdat2, 4)
-            case S_Op_0.SH: # Store Half-Word (16 bits / 2 bytes)
+            case S_Op_0.SH:  # Store Half-Word (16 bits / 2 bytes)
                 data = Bits(uint=(rdat2.uint & 0xFFFF), length=16)
                 state.memory.write(addr, data, 2)
-            case S_Op_0.SB: # Store Byte (8 bits / 1 byte)
+            case S_Op_0.SB:  # Store Byte (8 bits / 1 byte)
                 data = Bits(uint=(rdat2.uint & 0xFF), length=8)
                 state.memory.write(addr, data, 1)
 
             case _:
                 raise NotImplementedError(f"S-Type operation {self.op} not implemented yet or doesn't exist.")
         return None
+
 
 class B_Instr_0(Instr):
     def __init__(self, op: B_Op_0, rs1: Bits, rs2: Bits, preddest: Bits) -> None:
@@ -502,19 +552,25 @@ class B_Instr_0(Instr):
     def eval(self, csr: CsrRegFile, state: State) -> Optional[int]:
         if not self.check_predication(csr, state):
             return None
-        
+
         rdat1 = state.rfile.read(self.rs1)
         rdat2 = state.rfile.read(self.rs2)
 
         # Evaluate branch condition and write result to predicate register
         match self.op:
             # Comparison Operations (write to predicate register)
-            case B_Op_0.BEQ: result = 1 if rdat1.int == rdat2.int else 0
-            case B_Op_0.BNE: result = 1 if rdat1.int != rdat2.int else 0
-            case B_Op_0.BGE: result = 1 if rdat1.int >= rdat2.int else 0
-            case B_Op_0.BGEU: result = 1 if rdat1.uint >= rdat2.uint else 0
-            case B_Op_0.BLT: result = 1 if rdat1.int < rdat2.int else 0
-            case B_Op_0.BLTU: result = 1 if rdat1.uint < rdat2.uint else 0
+            case B_Op_0.BEQ:
+                result = 1 if rdat1.int == rdat2.int else 0
+            case B_Op_0.BNE:
+                result = 1 if rdat1.int != rdat2.int else 0
+            case B_Op_0.BGE:
+                result = 1 if rdat1.int >= rdat2.int else 0
+            case B_Op_0.BGEU:
+                result = 1 if rdat1.uint >= rdat2.uint else 0
+            case B_Op_0.BLT:
+                result = 1 if rdat1.int < rdat2.int else 0
+            case B_Op_0.BLTU:
+                result = 1 if rdat1.uint < rdat2.uint else 0
 
             case _:
                 raise NotImplementedError(f"B-Type operation {self.op} not implemented yet or doesn't exist.")
@@ -522,6 +578,7 @@ class B_Instr_0(Instr):
         print(f"Writing to predicate register {self.preddest.int} value {result}")
         state.pfile.write_thread(self.preddest, csr.get_thread_id(), bool(result))
         return None
+
 
 class B_Instr_1(Instr):
     def __init__(self, op: B_Op_1, rs1: Bits, rs2: Bits, preddest: Bits) -> None:
@@ -533,46 +590,55 @@ class B_Instr_1(Instr):
     def eval(self, csr: CsrRegFile, state: State) -> Optional[int]:
         if not self.check_predication(csr, state):
             return None
-        
+
         rdat1 = state.rfile.read(self.rs1)
         rdat2 = state.rfile.read(self.rs2)
 
         # Evaluate branch condition and write result to predicate register
         match self.op:
             # Comparison Operations (write to predicate register)
-            case B_Op_1.BEQF: result = 1 if rdat1.float == rdat2.float else 0
-            case B_Op_1.BNEF: result = 1 if rdat1.float != rdat2.float else 0
-            case B_Op_1.BGEF: result = 1 if rdat1.float >= rdat2.float else 0
-            case B_Op_1.BLTF: result = 1 if rdat1.float < rdat2.float else 0
+            case B_Op_1.BEQF:
+                result = 1 if rdat1.float == rdat2.float else 0
+            case B_Op_1.BNEF:
+                result = 1 if rdat1.float != rdat2.float else 0
+            case B_Op_1.BGEF:
+                result = 1 if rdat1.float >= rdat2.float else 0
+            case B_Op_1.BLTF:
+                result = 1 if rdat1.float < rdat2.float else 0
 
             case _:
-                raise NotImplementedError(f"B-Type operation {self.op} not implemented yet or doesn't exist.")
+                raise NotImplementedError(
+                    f"B-Type operation {self.op} not implemented yet or doesn't exist."
+                )
 
         print(f"Writing to predicate register {self.preddest.int} value {result}")
         state.pfile.write_thread(self.preddest, csr.get_thread_id(), bool(result))
         return None
+
 
 class U_Instr(Instr):
     def __init__(self, op: U_Op, rd: Bits, imm: Bits, pc: Bits = None) -> None:
         super().__init__(op)
         self.rd = rd
         self.imm = imm
-        self.pc = pc # Program counter for AUIPC
+        self.pc = pc  # Program counter for AUIPC
 
     def eval(self, csr: CsrRegFile, state: State) -> Optional[int]:
         if not self.check_predication(csr, state):
             return None
-        
+
         match self.op:
             # Build PC
             case U_Op.AUIPC:
                 # Add Upper Immediate to PC
                 if self.pc is None:
-                    raise RuntimeError("Program counter required for AUIPC operation")
+                    raise RuntimeError(
+                        "Program counter required for AUIPC operation"
+                    )
                 result = self.pc.int + (self.imm.int << 12)
                 self.check_overflow(result, csr.get_global_thread_id())
                 state.rfile.write(self.rd, Bits(int=result, length=32))
-            
+
             # Building Immediates
             case U_Op.LLI:
                 # Load Lower Immediate: R[rd] = {R[rd][31:12], imm[11:0]}
@@ -597,10 +663,11 @@ class U_Instr(Instr):
                 upper_bits = (self.imm.uint & 0x000000FF) << 24  # Upper 8 bits from immediate
                 result = upper_bits | lower_bits
                 state.rfile.write(self.rd, Bits(uint=result, length=32))
-            
+
             case _:
                 raise NotImplementedError(f"U-Type operation {self.op} not implemented yet or doesn't exist.")
         return None
+
 
 class C_Instr(Instr):
     def __init__(self, op: C_Op, rd: Bits, csr1: Bits) -> None:
@@ -621,6 +688,7 @@ class C_Instr(Instr):
 
         return None
 
+
 class J_Instr(Instr):
     def __init__(self, op: J_Op, rd: Bits, imm: Bits, pc: Bits) -> None:
         super().__init__(op)
@@ -629,16 +697,19 @@ class J_Instr(Instr):
         self.pc = pc
 
     def eval(self, csr: CsrRegFile, state: State) -> Optional[int]:
-        if (self.op != J_Op.JAL):
-            raise NotImplementedError(f"J-Type operation {self.op} not implemented yet or doesn't exist.")
-        
+        if self.op != J_Op.JAL:
+            raise NotImplementedError(
+                f"J-Type operation {self.op} not implemented yet or doesn't exist."
+            )
+
         # Return Register
         return_addr = self.pc.int + 4
         state.rfile.write(self.rd, Bits(int=return_addr, length=32))
 
-        # Update PC
-        target_addr = self.pc.int + self.imm.int
+        # Update PC (immediate is in halfword units, multiply by 2 for byte offset)
+        target_addr = self.pc.int + (self.imm.int * 2)
         return target_addr & 0xFFFFFFFE  # Ensure LSB is zero (word-aligned)
+
 
 class P_Instr(Instr):
     def __init__(self, op: P_Op, prd: Bits, rs2: Bits, imm: Bits, pc: Bits) -> None:
@@ -646,12 +717,12 @@ class P_Instr(Instr):
         self.prd = prd[1:6]
         self.rs2 = rs2
         self.imm = imm
-        self.pc = pc # Program counter for JPNZ
+        self.pc = pc  # Program counter for JPNZ
 
     def eval(self, csr: CsrRegFile, state: State) -> bool:
         # Mark first thread in each warp
         is_first_thread = True
-        if(csr.get_thread_id() % state.pfile.threads_per_warp):
+        if csr.get_thread_id() % state.pfile.threads_per_warp:
             is_first_thread = False
 
         addr = state.rfile.read(self.rs2).uint + self.imm.int
@@ -660,7 +731,7 @@ class P_Instr(Instr):
             # Jump Pred
             case P_Op.JPNZ:
                 if(state.pfile.read(self.pred).uint != 0): # Has at least a predicate bit high
-                    return self.pc.int + self.imm.int
+                    return self.pc.int + 2*self.imm.int
                 else: # No predicate is set, let pass
                     return None
 
@@ -674,7 +745,7 @@ class P_Instr(Instr):
 
         return None
 
-class H_Instr(Instr): #returns true
+class H_Instr(Instr):
     def __init__(self, op: H_Op, funct3: Bits, r_pred: Bits = Bits(bin='11111', length=5)) -> None:
         super().__init__(op)
 

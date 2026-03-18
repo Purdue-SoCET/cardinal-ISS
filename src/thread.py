@@ -3,6 +3,7 @@ from state import State
 from reg_file import *
 from instr import *
 
+
 class Thread:
 
     def __init__(self, state_data: State, start_pc: int, csr_file: CsrRegFile):
@@ -17,7 +18,7 @@ class Thread:
         print(f"\tPC: {self.pc}")
 
         if instr.op == H_Op.HALT:
-            return True # Thread has halted
+            return True  # Thread has halted
 
         instr_ret = instr.eval(self.cfile, self.state)
         if instr_ret != None:
@@ -31,4 +32,3 @@ class Thread:
         print(f"Running thread {self.cfile.get_thread_id()}")
         while(not self.step_instruction()):
             pass
-
