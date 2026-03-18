@@ -23,7 +23,7 @@ START:
 
     ; Get new predicate mask for P2 from 0x20000000
     lui   x10, 0x20, 2
-    prlw  3, x10, 0
+    prlw  3, 0(x10)
 
     ; Store 1 for only predicated instructions
     lli   x11, 1, 3
