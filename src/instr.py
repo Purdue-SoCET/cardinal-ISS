@@ -166,25 +166,25 @@ class Instr(ABC):
             case Instr_Type.C_TYPE:
                 op = C_Op(funct3)
                 # CSR uses 6 bits [18:13]
-                print(f"ctype, funct={op}, csr={rs1.uint}, rd={rd.uint}")
+                print(f"\tctype, funct={op}, csr={rs1.uint}, rd={rd.uint}")
                 ret_instr = C_Instr(op=op, csr1=rs1, rd=rd)
             case Instr_Type.F_TYPE:
                 op = F_Op(funct3)
-                print(f"ftype, funct={op}, rd={rd.uint}, rs1={rs1.uint}")
+                print(f"\tftype, funct={op}, rd={rd.uint}, rs1={rs1.uint}")
                 ret_instr = F_Instr(op=op, rs1=rs1, rd=rd)
             case Instr_Type.P_TYPE:
                 op = P_Op(funct3)
                 # JPNZ: imm is 12-bit signed from bits [24:13], multiplied by 2 for byte offset
                 if op == P_Op.JPNZ:
                     jpnz_imm = Bits(bin=instruction.bin[7:19], length=12)  # bits [24:13]
-                    print(f"ptype, funct={op}, prd={rd}, rs2={rs2}, imm={jpnz_imm.int} (jpnz 12b signed)")
+                    print(f"\tptype, funct={op}, prd={rd}, rs2={rs2}, imm={jpnz_imm.int} (jpnz 12b signed)")
                     ret_instr = P_Instr(op, prd=rd, rs2=rs2, imm=jpnz_imm, pc=pc)
                 else:
-                    print(f"ptype, funct={op}, prd={rd}, rs2={rs2}, imm={rs1}")
+                    print(f"\tptype, funct={op}, prd={rd}, rs2={rs2}, imm={rs1}")
                     ret_instr = P_Instr(op, prd=rd, rs2=rs2, imm=rs1, pc=pc)
             case Instr_Type.H_TYPE:
                 op = H_Op(funct3)
-                print(f"halt, funct={op}, {funct3}")
+                print(f"\thalt, funct={op}, {funct3}")
                 ret_instr = H_Instr(op=op, funct3=funct3)
             case _:
                 raise NotImplementedError("Instruction type not implemented yet.")
