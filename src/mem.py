@@ -3,6 +3,7 @@ from pathlib import Path
 import atexit
 from pathlib import Path
 from bitstring import Bits
+import numpy as np
 
 
 class Mem: 
@@ -86,11 +87,41 @@ class Mem:
         print(f"* Read from address {addr:#010x} for {bytes} bytes: {val:#010x}")
         return Bits(uint=val, length=8 * bytes)
 
-    def write(self, addr: Bits, data: Bits, bytes_t: int) -> None:
+    def write(self, addr: int, data: Bits, bytes_t: int) -> None:
         addr = addr & 0xFFFFFFFF  # Normalize to 32-bit unsigned
         print(f"\tWrite to address {addr:#010x} for {bytes_t} bytes: {data.uint:#010x}")
         for i in range(bytes_t):
             self.memory[addr + i] = (data.uint >> (8 * i)) & 0xFF
+
+    def read_vector(self, addrs: np.ndarray, bytes_t: int, active_mask: np.ndarray) -> np.ndarray:
+        """Vectorized memory read for a warp."""
+        result = np.zeros_like(addrs, dtype=np.uint32)
+        
+        for i in range(len(addrs)):
+            if active_mask[i]:
+                addr = int(addrs[i]) & 0xFFFFFFFF
+                val = 0
+                for b in range(bytes_t):
+                    # Using .get(..., 0) safely handles uninitialized memory regions
+                    byte_val = self.memory.get(addr + b, 0) & 0xFF
+                    val |= (byte_val << (8 * b))
+                result[i] = val
+                
+        return result
+
+    def write_vector(self, addrs: np.ndarray, data: np.ndarray, bytes_t: int, active_mask: np.ndarray) -> None:
+        """Vectorized memory write for a warp."""
+        print(f"\tWrite vector to addresses {[int(a) & 0xFFFFFFFF for a in addrs]} for {bytes_t} bytes: {[int(d) for d in data]} with active mask {active_mask}")
+        for i in range(len(addrs)):
+            if active_mask[i]:
+                addr = int(addrs[i]) & 0xFFFFFFFF
+                val = int(data[i])
+                
+                # Print trace similar to the scalar write
+                # print(f"\tWrite vector thread {i} to address {addr:#010x} for {bytes_t} bytes: {val:#010x}")
+                
+                for b in range(bytes_t):
+                    self.memory[addr + b] = (val >> (8 * b)) & 0xFF
 
     def set_stack_range(self, stack_base: int, stack_end: int) -> None:
         """Store the stack address range so dump_on_exit can filter it even on crash."""
