@@ -6,6 +6,7 @@ from bitstring import Bits
 from typing import Optional
 import logging
 import numpy as np
+import math as math
 
 from custom_enums import *
 from reg_file import *
@@ -399,53 +400,103 @@ class I_Instr_2(Instr):
 
 
 class F_Instr(Instr):
+    # Set these to match the 'latency' parameter used in your hardware emulator
+    TRIG_LATENCY = 16  # Used for CORDIC iterations
+    ISQRT_LATENCY = 12  # Used for Newton-Raphson iterations (max(1, latency - 1))
+
     def __init__(self, op: F_Op, rs1: Bits, rd: Bits) -> None:
         super().__init__(op)
         self.rs1 = rs1
         self.rd = rd
+        
+        # Pre-compute CORDIC constants based on latency
+        self._theta_table = np.array([math.atan2(1, 2**i) for i in range(self.TRIG_LATENCY)], dtype=np.float32)
+        self._K_n = self._compute_K(self.TRIG_LATENCY)
+
+    @staticmethod
+    def _compute_K(n: int) -> float:
+        k = 1.0
+        for i in range(n):
+            k *= 1.0 / math.sqrt(1 + 2 ** (-2 * i))
+        return k
+
+    def _cordic_vectorized(self, alpha: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """
+        Vectorized CORDIC algorithm mimicking the hardware's exact loop logic.
+        """
+        theta = np.zeros_like(alpha)
+        x = np.ones_like(alpha)
+        y = np.zeros_like(alpha)
+        P2i = 1.0
+
+        for arc_tangent in self._theta_table:
+            # sigma = +1 if theta < alpha else -1
+            sigma = np.where(theta < alpha, 1.0, -1.0).astype(np.float32)
+            theta += sigma * arc_tangent
+            
+            x_next = x - sigma * y * P2i
+            y_next = sigma * P2i * x + y
+            
+            x = x_next
+            y = y_next
+            P2i /= 2.0
+
+        return x * self._K_n, y * self._K_n
 
     def eval(self, csr: CsrRegFile, state: State) -> Optional[int]:
         active_mask = state.pfile.read(self.pred)
 
         if not np.any(active_mask):
-            print(f"\tSkipping Instruction, all threads inactive for pred = {self.pred}")
             return None
 
         rdat1_int = state.rfile.read(self.rs1).view(np.int32)
         rdat1_float = rdat1_int.view(np.float32)
 
         match self.op:
-            # Root Operations
             case F_Op.ISQRT:
-                # Prevent domain errors by replacing negative/zero values temporarily
-                safe_val = np.where(rdat1_float <= 0.0, 1.0, rdat1_float)
-                isqrt_result = 1.0 / np.sqrt(safe_val)
+                # 0. Safety Mask: Temporarily replace <=0 values with 1.0 to prevent 
+                # weird bit-manipulation behavior, mimicking hardware's early exit condition
+                a = np.where(rdat1_float <= 0.0, 1.0, rdat1_float).astype(np.float32)
                 
-                # set result to 0.0 for invalid inputs
-                result_float = np.where(rdat1_float <= 0.0, 0.0, isqrt_result)
-                result = result_float.astype(np.float32).view(np.uint32)
+                # 1. Get bit representation as int32 (Equivalent to bits_obj.int)
+                i_bits = a.view(np.int32)
                 
-                if np.any((rdat1_float <= 0.0) & active_mask):
-                    logger.warning("Invalid value for ISQRT detected for active threads.")
+                # 2. Quake III Magic Constant bit shift subtraction
+                i_bits = np.int32(0x5f3759df) - (i_bits >> 1)
+                
+                # 3. View back as float32 (Equivalent to Bits(...).float)
+                y = i_bits.view(np.float32)
+                
+                # 4. Newton-Raphson iterations
+                num_iterations = max(1, self.ISQRT_LATENCY - 1)
+                for _ in range(num_iterations):
+                    y = y * (1.5 - 0.5 * a * y * y)
+                    
+                # 5. Apply the hardware rule: if input <= 0.0, result is 0.0
+                result = np.where(rdat1_float <= 0.0, 0.0, y).astype(np.float32)
 
-            # Trigonometric Operations
-            case F_Op.SIN:
-                result = np.sin(rdat1_float).astype(np.float32)
-            case F_Op.COS:
-                result = np.cos(rdat1_float).astype(np.float32)
+            case F_Op.SIN | F_Op.COS:
+                cos_result, sin_result = self._cordic_vectorized(rdat1_float)
+                
+                if self.op == F_Op.SIN:
+                    result = sin_result.astype(np.float32)
+                else:
+                    result = cos_result.astype(np.float32)
 
-            # Type Conversion Operations
             case F_Op.ITOF:
-                # Integer to Float
-                result = (rdat1_int).astype(np.float32)
+                # Python int() cast truncates, astype(np.float32) does the equivalent IEEE-754 cast
+                result = rdat1_int.astype(np.float32)
+                
             case F_Op.FTOI:
-                # Float to Integer (truncate towards zero)
+                # Python float() truncates towards zero, astype(np.int32) natively mirrors this
                 result = rdat1_float.astype(np.int32)
 
             case _:
-                raise NotImplementedError(f"F-Type operation {self.op} not implemented yet or doesn't exist.")
+                raise NotImplementedError(f"F-Type operation {self.op} not implemented yet.")
 
         current_rd = state.rfile.read(self.rd)
+        
+        # Writeback safely mapping float32 bits back to uint32 storage
         state.rfile.write(self.rd, np.where(active_mask, result.view(np.uint32), current_rd))
         return None
 
