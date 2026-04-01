@@ -371,9 +371,12 @@ class I_Instr_2(Instr):
             case I_Op_2.LW:
                 result = state.memory.read_vector(addr, 4, active_mask)  # Read 32 bits (4 bytes)
             case I_Op_2.LH:
-                result = state.memory.read_vector(addr, 2, active_mask)  # Read 16 bits (2 bytes)
+                raw_result = state.memory.read_vector(addr, 2, active_mask)
+                result = (raw_result.astype(np.int32) << 16) >> 16 # Sign-extend
+                
             case I_Op_2.LB:
-                result = state.memory.read_vector(addr, 1, active_mask)  # Read 8 bits (1 byte)
+                raw_result = state.memory.read_vector(addr, 1, active_mask)
+                result = (raw_result.astype(np.int32) << 24) >> 24 # Sign-extend
 
             # Jump and Link Register
             case I_Op_2.JALR:
