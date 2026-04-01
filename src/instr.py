@@ -47,15 +47,10 @@ class Instr(ABC):
                 op = R_Op_1(funct3)
                 print(f"\tfunct={op}, rs1={rs1.int}, rs2={rs2.int}, rd={rd.uint}")  
                 ret_instr = R_Instr_1(op=op, rs1=rs1, rs2=rs2, rd=rd)
-            case Instr_Type.R_TYPE_2: # Also depricated B_TYPE_1
-                try: # R_TYPE_2
-                    op = R_Op_2(funct3)
-                    print(f"\tfunct={op}, rs1={rs1.int}, rs2={rs2.int}, rd={rd.uint}")  
-                    ret_instr = R_Instr_2(op=op, rs1=rs1, rs2=rs2, rd=rd)
-                except:  # B_TYPE_1
-                    op = B_Op_1(funct3)
-                    ret_instr = B_Instr_1(op=op, rs1=rs1, rs2=rs2, preddest=rd) #reads preddest in the normal rd spot
-                    print(f"\tfunct={op}")
+            case Instr_Type.R_TYPE_2:
+                op = R_Op_2(funct3)
+                print(f"\tfunct={op}, rs1={rs1.int}, rs2={rs2.int}, rd={rd.uint}")  
+                ret_instr = R_Instr_2(op=op, rs1=rs1, rs2=rs2, rd=rd)
             case Instr_Type.I_TYPE_0:
                 op = I_Op_0(funct3)
                 print(f"\tfunct={op},rd={rd.int},rs1={rs1.int},imm={imm.int}")
@@ -510,15 +505,6 @@ class B_Instr_0(Instr):
                 result = rdat1_int == rdat2_int
             case B_Op_0.BNE:
                 result = rdat1_int != rdat2_int
-            # TODO: Removed depricated branch types
-            case B_Op_0.BGE:
-                result = rdat1_int >= rdat2_int
-            case B_Op_0.BGEU:
-                result = rdat1_uint >= rdat2_uint
-            case B_Op_0.BLT:
-                result = rdat1_int < rdat2_int
-            case B_Op_0.BLTU:
-                result = rdat1_uint < rdat2_uint
             
             case _:
                 raise NotImplementedError(f"B-Type operation {self.op} not implemented yet or doesn't exist.")
@@ -526,45 +512,6 @@ class B_Instr_0(Instr):
         current_p = state.pfile.read(self.preddest)
         state.pfile.write(self.preddest, np.where(active_mask, result, current_p))
         return None
-
-
-class B_Instr_1(Instr):
-    def __init__(self, op: B_Op_1, rs1: Bits, rs2: Bits, preddest: Bits) -> None:
-        super().__init__(op)
-        self.rs1 = rs1
-        self.rs2 = rs2
-        self.preddest = preddest
-
-    def eval(self, csr: CsrRegFile, state: State) -> Optional[int]:
-        active_mask = state.pfile.read(self.pred)
-
-        if not np.any(active_mask):
-            print(f"\tSkipping Instruction, all threads inactive for pred = {self.pred}")
-            return None
-
-        rdat1_float = state.rfile.read(self.rs1).view(np.float32)
-        rdat2_float = state.rfile.read(self.rs2).view(np.float32)
-
-        # Evaluate branch condition and write result to predicate register
-        match self.op:
-            # Comparison Operations (write to predicate register)
-            case B_Op_1.BEQF:
-                result = rdat1_float == rdat2_float
-            case B_Op_1.BNEF:
-                result = rdat1_float != rdat2_float
-            case B_Op_1.BGEF:
-                result = rdat1_float >= rdat2_float
-            case B_Op_1.BLTF:
-                result = rdat1_float < rdat2_float
-            case _:
-                raise NotImplementedError(
-                    f"B-Type operation {self.op} not implemented yet or doesn't exist."
-                )
-
-        current_p = state.pfile.read(self.preddest)
-        state.pfile.write(self.preddest, np.where(active_mask, result, current_p))
-        return None
-
 
 class U_Instr(Instr):
     def __init__(self, op: U_Op, rd: Bits, imm: Bits, pc: Bits = None) -> None:

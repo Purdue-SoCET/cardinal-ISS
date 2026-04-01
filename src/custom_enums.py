@@ -15,7 +15,6 @@ class Instr_Type(Enum):
     S_TYPE_0 = Bits(bin='0110', length=4)  # 0110
     S_TYPE_1 = Bits(bin='0111', length=4)  # 0111
     B_TYPE_0 = Bits(bin='1000', length=4)  # 1000
-    B_TYPE_1 = Bits(bin='1001', length=4)  # 1001
     U_TYPE = Bits(bin='1010', length=4)    # 1010
     C_TYPE = Bits(bin='1011', length=4)    # 1011
     J_TYPE = Bits(bin='1100', length=4)    # 1100
@@ -95,18 +94,6 @@ class S_Op_1(Op):
 class B_Op_0(Op):
     BEQ = Bits(bin='000', length=3)    # 000
     BNE = Bits(bin='001', length=3)    # 001
-    BGE = Bits(bin='010', length=3)    # 010
-    BGEU = Bits(bin='011', length=3)   # 011
-    BLT = Bits(bin='100', length=3)    # 100
-    BLTU = Bits(bin='101', length=3)   # 101
-
-# B-Type Operations (opcode: 1001xxx) - Currently unused but reserved
-class B_Op_1(Op):
-    BEQF = Bits(bin='000', length=3)   # 000
-    BNEF = Bits(bin='001', length=3)   # 001
-    BGEF = Bits(bin='010', length=3)   # 010
-    BLTF = Bits(bin='100', length=3)   # 100
-    pass  # No operations defined yet
 
 # U-Type Operations (opcode: 1010xxx)
 class U_Op(Op):
