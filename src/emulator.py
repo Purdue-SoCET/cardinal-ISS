@@ -54,6 +54,11 @@ def parse_args():
         help="Pointer to arguments in memory"
     )
     parser.add_argument(
+        "--track-regfile",
+        action="store_true",
+        help="Enables tracking of register usage (reads/writes) and prints summary at the end of execution."
+    )
+    parser.add_argument(
         "--stack-base",
         type=lambda x: int(x, 0),
         default=0,
@@ -83,6 +88,9 @@ if __name__ == "__main__":
         print(f"Error: Input file '{args.input_file}' not found.")
         sys.exit(1)
 
+    if(args.track_regfile is not None):
+        RegFile.enable_tracking()
+    
     print(f"Starting Simulation: {args.input_file}")
     print(f"Threads: {args.threads_per_block} | Blocks: {args.num_blocks} | Start PC: {hex(args.start_pc)}")
     warps_per_block = (args.threads_per_block + 31) // 32
@@ -128,4 +136,5 @@ if __name__ == "__main__":
 
 
     mem.dump()
+    RegFile.dump_usage()
     print("Simulation Complete.")

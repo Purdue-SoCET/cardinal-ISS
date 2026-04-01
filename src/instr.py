@@ -166,7 +166,7 @@ class R_Instr_0(Instr):
             case _:
                 raise NotImplementedError(f"R-Type operation {self.op} not implemented yet or doesn't exist.")
 
-        current_rd = state.rfile.read(self.rd)
+        current_rd = state.rfile.read(self.rd, track=False)
         state.rfile.write(self.rd, np.where(active_mask, result.view(np.uint32), current_rd))
         return None
 
@@ -225,7 +225,7 @@ class R_Instr_1(Instr):
             case _:
                 raise NotImplementedError(f"R-Type 1 operation {self.op} not implemented yet or doesn't exist.")
 
-        current_rd = state.rfile.read(self.rd)
+        current_rd = state.rfile.read(self.rd, track=False)
         state.rfile.write(self.rd, np.where(active_mask, result.view(np.uint32), current_rd))
         return None
 
@@ -265,7 +265,7 @@ class R_Instr_2(Instr):
             case _:
                 raise NotImplementedError(f"R-Type 2 operation {self.op} not implemented yet or doesn't exist.")
 
-        current_rd = state.rfile.read(self.rd)
+        current_rd = state.rfile.read(self.rd, track=False)
         state.rfile.write(self.rd, np.where(active_mask, result.view(np.uint32), current_rd))
         return None
 
@@ -305,7 +305,7 @@ class I_Instr_0(Instr):
             case _:
                 raise NotImplementedError(f"I-Type 0 operation {self.op} not implemented yet or doesn't exist.")
 
-        current_rd = state.rfile.read(self.rd)
+        current_rd = state.rfile.read(self.rd, track=False)
         state.rfile.write(self.rd, np.where(active_mask, result.view(np.uint32), current_rd))
         return None
 
@@ -344,7 +344,7 @@ class I_Instr_1(Instr):
             case _:
                 raise NotImplementedError(f"I-Type 1 operation {self.op} not implemented yet or doesn't exist.")
 
-        current_rd = state.rfile.read(self.rd)
+        current_rd = state.rfile.read(self.rd, track=False)
         state.rfile.write(self.rd, np.where(active_mask, result.view(np.uint32), current_rd))
         return None
 
@@ -394,7 +394,7 @@ class I_Instr_2(Instr):
             case _:
                 raise NotImplementedError(f"I-Type operation {self.op} not implemented yet or doesn't exist.")
         
-        current_rd = state.rfile.read(self.rd)
+        current_rd = state.rfile.read(self.rd, track=False)
         state.rfile.write(self.rd, np.where(active_mask, result.view(np.uint32), current_rd))
         return None
 
@@ -494,7 +494,7 @@ class F_Instr(Instr):
             case _:
                 raise NotImplementedError(f"F-Type operation {self.op} not implemented yet.")
 
-        current_rd = state.rfile.read(self.rd)
+        current_rd = state.rfile.read(self.rd, track=False)
         
         # Writeback safely mapping float32 bits back to uint32 storage
         state.rfile.write(self.rd, np.where(active_mask, result.view(np.uint32), current_rd))
@@ -548,17 +548,15 @@ class B_Instr_0(Instr):
             return None
 
         rdat1_uint = state.rfile.read(self.rs1)
-        rdat1_int = rdat1_uint.view(np.int32)
         rdat2_uint = state.rfile.read(self.rs2)
-        rdat2_int = rdat2_uint.view(np.int32)
 
         # Evaluate branch condition and write result to predicate register
         match self.op:
             # Comparison Operations (write to predicate register)
             case B_Op_0.BEQ:
-                result = rdat1_int == rdat2_int
+                result = rdat1_uint == rdat2_uint
             case B_Op_0.BNE:
-                result = rdat1_int != rdat2_int
+                result = rdat1_uint != rdat2_uint
             
             case _:
                 raise NotImplementedError(f"B-Type operation {self.op} not implemented yet or doesn't exist.")
@@ -605,7 +603,7 @@ class U_Instr(Instr):
             case _:
                 raise NotImplementedError(f"U-Type operation {self.op} not implemented yet or doesn't exist.")
         
-        current_rd = state.rfile.read(self.rd)
+        current_rd = state.rfile.read(self.rd, track=False)
         state.rfile.write(self.rd, np.where(active_mask, result.astype(np.uint32), current_rd))
         return None
 
@@ -628,7 +626,7 @@ class C_Instr(Instr):
         
         # Transfer from CSR to Register
         result = csr.read(self.csr1)
-        state.rfile.write(self.rd, np.where(active_mask, result, state.rfile.read(self.rd)))
+        state.rfile.write(self.rd, np.where(active_mask, result, state.rfile.read(self.rd, track=False)))
 
         return None
 

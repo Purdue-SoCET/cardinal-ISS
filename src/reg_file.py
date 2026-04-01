@@ -3,17 +3,50 @@ from functools import singledispatchmethod
 import numpy as np
 
 class RegFile:
-    def __init__(self, num_regs: int = 64, threads_per_warp: int = 32, track_use=False) -> None:
+    # --- Class-Level Shared State ---
+    track_use = False
+    read_counts = np.zeros(64, dtype=np.uint64)
+    write_counts = np.zeros(64, dtype=np.uint64)
+
+    @classmethod
+    def enable_tracking(cls):
+        """Globally enables tracking for this class and resets counters."""
+        cls.track_use = True
+        cls.read_counts.fill(0)
+        cls.write_counts.fill(0)
+
+    @classmethod
+    def dump_usage(cls):
+        """Prints a formatted table of global register utilization."""
+        if not cls.track_use:
+            return
+            
+        print(f"\n--- {cls.__name__} Global Usage ---")
+        print(f"{'Reg':<5} | {'Reads':<7} | {'Writes':<7} | {'Total Accesses':<15}")
+        print("-" * 43)
+        for i in range(len(cls.read_counts)):
+            r_cnt = cls.read_counts[i]
+            w_cnt = cls.write_counts[i]
+            if r_cnt > 0 or w_cnt > 0:
+                print(f"r{i:<3} | {r_cnt:<7} | {w_cnt:<7} | {r_cnt + w_cnt:<15}")
+            
+    def __init__(self, num_regs: int = 64, threads_per_warp: int = 32) -> None:
         self.arr = np.zeros((num_regs, threads_per_warp), dtype=np.uint32)
         self.num_regs = num_regs
         self.threads_per_warp = threads_per_warp
 
-    def read(self, rd: Bits) -> np.ndarray:
+    def read(self, rd: Bits, track: bool = True) -> np.ndarray:
+        if track and self.track_use and type(self) is RegFile:
+            self.read_counts[rd.uint] += 1
+        
         return self.arr[rd.uint]
 
-    def write(self, rd: Bits, val: np.ndarray):
+    def write(self, rd: Bits, val: np.ndarray, track: bool = True):
         if rd.uint == 0:
             return
+
+        if track and self.track_use and type(self) is RegFile:
+            self.write_counts[rd.uint] += 1
 
         # Print the write array in hex
         hex_array_str = "[" + ", ".join([f"0x{v:08x}" for v in val]) + "]"
