@@ -125,7 +125,7 @@ for asm_file in $files_found; do
         THREADS=32
         BLOCKS=1
         
-        make run INPUT="$MEMINIT" THREADS="$THREADS" BLOCKS="$BLOCKS" > "$TEMP_CMD_LOG" 2>&1
+        python3 src/emulator.py "$MEMINIT" -t "$THREADS" -b "$BLOCKS" --mem-format hex > "$TEMP_CMD_LOG" 2>&1
         
         if [ $? -ne 0 ] || [ ! -f "$EMU_OUTPUT" ]; then
             echo -e "${RED}[RUN FAIL]${NC} $base_name (t=$THREADS)"
@@ -160,7 +160,7 @@ for asm_file in $files_found; do
             
             test_id="${base_name}_t${THREADS}_b${BLOCKS}"
 
-            make run INPUT="$MEMINIT" THREADS="$THREADS" BLOCKS="$BLOCKS" > "$TEMP_CMD_LOG" 2>&1
+            python3 src/emulator.py "$MEMINIT" -t "$THREADS" -b "$BLOCKS" --mem-format hex > "$TEMP_CMD_LOG" 2>&1
             
             if [ $? -ne 0 ] || [ ! -f "$EMU_OUTPUT" ]; then
                 echo -e "${RED}[RUN FAIL]${NC} $base_name (t=$THREADS, b=$BLOCKS)"
