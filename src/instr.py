@@ -667,7 +667,7 @@ class P_Instr(Instr):
         match self.op:
             # Jump Pred
             case P_Op.JPNZ:
-                if(np.any(state.pfile.read(self.pred))): # Has at least a predicate bit high
+                if(np.any(state.pfile.read(self.prd))): # Has at least a predicate bit high
                     return (self.pc.uint + 2*self.imm.int) & 0xFFFFFFFE
                 else: # No predicate is set, let pass
                     return None
