@@ -2,6 +2,9 @@ from bitstring import Bits
 from state import State
 from reg_file import *
 from instr import *
+##########
+from collections import defaultdict
+##########
 
 
 class Thread:
@@ -10,15 +13,22 @@ class Thread:
         self.state = state_data
         self.pc = start_pc
         self.cfile = csr_file
+        ##########
+        self.instr_counter = defaultdict(int)
+        ##########
 
     def step_instruction(self) -> bool:
         # Get instruction
         instr_bits = self.state.memory.read(self.pc, 4)
-        instr = Instr.decode(instruction=instr_bits,pc=Bits(uint=self.pc, length=32))
+        instr = Instr.decode(instruction=instr_bits, pc=Bits(uint=self.pc, length=32))
         print(f"\tPC: {self.pc}")
 
         if instr.op == H_Op.HALT:
             return True  # Thread has halted
+
+        ##########
+        self.instr_counter[instr.op] += 1
+        ##########
 
         instr_ret = instr.eval(self.cfile, self.state)
         if instr_ret != None:
@@ -32,3 +42,11 @@ class Thread:
         print(f"Running thread {self.cfile.get_thread_id()}")
         while(not self.step_instruction()):
             pass
+
+    ##########
+    def print_stats(self):
+        print(f"\n=== Instruction Counts (Thread {self.cfile.get_thread_id()}) ===")
+        for op, count in sorted(self.instr_counter.items(), key=lambda x: -x[1]):
+            print(f"  {op.name:<12} {count}")
+        print(f"  {'TOTAL':<12} {sum(self.instr_counter.values())}")
+    ##########
