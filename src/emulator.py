@@ -24,6 +24,12 @@ def parse_args():
         help="Path to the input binary or hex file"
     )
     parser.add_argument(
+        "--output_file",
+        type=Path,
+        default=Path("memsim.hex"),
+        help="Path to the output memory dump file"
+    )
+    parser.add_argument(
         "-t", "--threads-per-block",
         type=int,
         default=32,
@@ -135,6 +141,6 @@ if __name__ == "__main__":
             raise e
 
 
-    mem.dump()
+    mem.dump(str(args.output_file))
     RegFile.dump_usage()
     print("Simulation Complete.")
