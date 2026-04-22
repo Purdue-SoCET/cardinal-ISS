@@ -401,7 +401,7 @@ class I_Instr_2(Instr):
 
 class F_Instr(Instr):
     # Set these to match the 'latency' parameter used in your hardware emulator
-    TRIG_LATENCY = 16  # Used for CORDIC iterations
+    TRIG_LATENCY = 32  # Used for CORDIC iterations
     ISQRT_LATENCY = 12  # Used for Newton-Raphson iterations (max(1, latency - 1))
 
     def __init__(self, op: F_Op, rs1: Bits, rd: Bits) -> None:
